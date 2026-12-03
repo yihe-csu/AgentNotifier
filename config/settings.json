@@ -1,0 +1,22 @@
+{
+  "push_mode": "realtime",
+  "aggregate_interval_sec": 300,
+  "immediate_events": [
+    "task_complete",
+    "error",
+    "need_approval"
+  ],
+  "push_task_started": false,
+  "include_codex_subagents": false,
+  "privacy_mode": "full",
+  "max_desp_chars": 3500,
+  "poll_interval_sec": 2.0,
+  "discovery_interval_sec": 20.0,
+  "codex_sessions_dir": "~/.codex/sessions",
+  "agy_brain_dir": "~/.gemini/antigravity/brain",
+  "agy_hud_state_paths": [
+    "~/AppData/Local/GravityHUD/last-state.json"
+  ],
+  "active_file_lookback_hours": 168,
+  "min_progress_chars": 15
+}

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="55%" stop-color="#1E1B4B"/>
+      <stop offset="100%" stop-color="#312E81"/>
+    </linearGradient>
+    <linearGradient id="bell" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#818CF8"/>
+      <stop offset="100%" stop-color="#C084FC"/>
+    </linearGradient>
+    <linearGradient id="dot" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#bg)" stroke="#4F46E5" stroke-opacity="0.45" stroke-width="2"/>
+  <!-- Signal arcs -->
+  <path d="M 88 30 A 26 26 0 0 1 102 52" fill="none" stroke="#38BDF8" stroke-width="3.5" stroke-linecap="round" stroke-opacity="0.85"/>
+  <path d="M 82 38 A 16 16 0 0 1 92 52" fill="none" stroke="#818CF8" stroke-width="3.5" stroke-linecap="round" stroke-opacity="0.9"/>
+  <!-- Bell body -->
+  <path d="M 64 28 C 48 28 38 40 38 56 L 38 72 L 30 82 C 28.5 84 29.8 87 32.5 87 L 95.5 87 C 98.2 87 99.5 84 98 82 L 90 72 L 90 56 C 90 40 80 28 64 28 Z" fill="url(#bell)"/>
+  <!-- Bell clapper -->
+  <path d="M 55 91 A 9 9 0 0 0 73 91 Z" fill="#A5B4FC"/>
+  <!-- Live green badge -->
+  <circle cx="90" cy="36" r="9" fill="url(#dot)" stroke="#0F172A" stroke-width="3"/>
+</svg>

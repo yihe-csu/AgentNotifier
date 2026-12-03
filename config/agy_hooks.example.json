@@ -1,0 +1,12 @@
+{
+  "agent-notifier-stop": {
+    "enabled": true,
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python \"<PATH_TO_AGENT_NOTIFIER>\\adapters\\agy_hook.py\"",
+        "timeout": 5
+      }
+    ]
+  }
+}
