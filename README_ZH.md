@@ -12,7 +12,7 @@
   <a href="./README_ZH.md"><img src="https://img.shields.io/badge/语言-简体中文-6366F1?style=for-the-badge" alt="简体中文" /></a>
 </p>
 
-![版本](https://img.shields.io/badge/Version-v1.0.0-6366F1?style=flat-square)
+![版本](https://img.shields.io/badge/Version-v1.1.0-6366F1?style=flat-square)
 ![平台](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6?style=flat-square&logo=windows)
 ![Python](https://img.shields.io/badge/Python-3.10%2B%20标准库-3776AB?style=flat-square&logo=python)
 ![依赖](https://img.shields.io/badge/Dependencies-零第三方依赖-10B981?style=flat-square)
@@ -37,9 +37,10 @@
 | **双端无侵入实时监听** | 以二进制字节偏移增量监听 Codex（`~/.codex/sessions/**/*.jsonl`）与 Antigravity（`~/.gemini/antigravity/brain/*/transcript.jsonl`）。自动过滤 Codex 内部审查线程（`guardian_review` / `codex-auto-review`）与可选子代理，不改动 `config.toml`。 |
 | **锁屏自动启动 / 解锁自动停止** | 基于 Windows 原生任务计划程序 `SessionStateChangeTrigger`：起身按 `Win + L` 锁屏立即无黑窗启动；回来解锁瞬间自动结束进程——**在电脑前办公时 0 进程、0 MB 内存、0% CPU**。 |
 | **Antigravity `Stop` Hook 协同** | 可选接入超轻量非阻塞 Hook（`adapters/agy_hook.py`，耗时 `< 50 ms`），精准捕获 `fullyIdle`（后台任务是否全部空闲）、`terminationReason` 与异常信息。 |
-| **正文置顶的高密度手机卡片** | 第一行直接展示 Agent 输出内容，通知栏与列表缩略一眼看到核心进展；尾部以分隔线逐行展示：**我的输入**、**模型**、**状态**与 **5h / 周剩余额度**。 |
+| **正文置顶的高密度手机卡片** | 第一行直接展示 Agent 输出内容，通知栏与列表缩略一眼看到核心进展；尾部逐行展示：**我的输入**、**模型**、**状态**、**本轮耗时**与 **5h / 周剩余额度**。 |
+| **等待人工确认强提醒** | 捕获 Codex 权限/输入请求及 Antigravity `ask_question` / 计划确认（`RequestFeedback`），0 秒立即推送 `⚠️ 需要人工确认`。 |
 | **实时 5h 与周额度 + 低额预警** | Codex 直接零开销解析 `token_count.rate_limits`；Antigravity 优先零子进程复用本地 HUD 状态（`GravityHUD` / `AntigravityHUD`）同时展示 5h 与周额度，未开悬浮窗时自动回退 `ag-pulse`。剩余 `≤ 10%` 自动追加 `⚠️` 提示。 |
-| **大文件稳健与防漏推** | 二进制 `seek` 秒级启动（兼容 >1 GB 历史日志），对运行期间新建或刚唤醒的会话自动回看末尾 `128 KB` 防止漏掉快速回复，内置内容哈希去重与本地失败重试队列。 |
+| **防刷屏合并与自动日志轮转** | 实时模式默认对 10 秒内连续短进展做自动合并，避免手机连续震动；日志超过 2 MB 自动轮转保留最新 1000 行；二进制 `seek` 兼容 >1 GB 历史日志，内置内容哈希去重与本地失败重试队列。 |
 
 ---
 
@@ -57,6 +58,7 @@
 我的输入：跑通 Tutorial 3 并复核输出表格与图件
 模型：gemini-4-neon-medium
 状态：本轮输出完成
+耗时：29s
 额度：5h 剩余 46%（21:42 重置）｜周剩余 19%（12-08 14:18 重置）
 ```
 
@@ -90,7 +92,13 @@
 
 ## 快速开始
 
-### 1. 环境要求
+### 1. 一键交互式安装（推荐）
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+```
+向导将自动检测 Python、引导录入 Server酱³ `SendKey`、发送连通性测试、选择「锁屏触发」或「后台常驻」模式，并可选一键安装 Antigravity `Stop` Hook。
+
+### 2. 手动配置与环境要求
 - **Windows 10 / 11**
 - **Python 3.10+**（已加入 `PATH`，含 `pythonw.exe`）
 - 手机端已安装 **Server酱³** App 并获取 `SendKey`（格式为 `sctp<uid>t...`）
@@ -158,6 +166,7 @@ powershell -ExecutionPolicy Bypass -File .\uninstall_autostart.ps1
 | 配置项 | 默认值 | 说明 |
 | :--- | :--- | :--- |
 | `push_mode` | `"realtime"` | `realtime`（每条阶段进展实时推）/ `smart`（进展聚合 + 终态立即推）/ `digest` / `final_only` |
+| `realtime_coalesce_sec` | `10.0` | `realtime` 模式下同一会话的短进展防刷屏合并窗口（秒），设为 `0` 可关闭合并 |
 | `aggregate_interval_sec` | `300` | `smart` / `digest` 模式下的聚合间隔（秒） |
 | `privacy_mode` | `"full"` | `"full"` 原文推送；`"redacted"` 自动隐藏本地路径、服务器路径与代码块 |
 | `include_codex_subagents` | `false` | 是否推送 Codex 子代理线程的消息 |

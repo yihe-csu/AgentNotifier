@@ -12,7 +12,7 @@ Real-time milestone updates, completion alerts, user prompt context, and live `5
   <a href="./README_ZH.md"><img src="https://img.shields.io/badge/语言-简体中文-0EA5E9?style=for-the-badge" alt="简体中文" /></a>
 </p>
 
-![Version](https://img.shields.io/badge/Version-v1.0.0-6366F1?style=flat-square)
+![Version](https://img.shields.io/badge/Version-v1.1.0-6366F1?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6?style=flat-square&logo=windows)
 ![Python](https://img.shields.io/badge/Python-3.10%2B%20Stdlib-3776AB?style=flat-square&logo=python)
 ![Dependencies](https://img.shields.io/badge/Dependencies-Zero-10B981?style=flat-square)
@@ -37,9 +37,10 @@ When running long-horizon coding or research tasks in **Codex Desktop** and **Go
 | **Dual-Agent Non-Intrusive Watching** | Incrementally tails Codex (`~/.codex/sessions/**/*.jsonl`) and Antigravity (`~/.gemini/antigravity/brain/*/transcript.jsonl`) in binary byte-offset mode. Automatically filters Codex internal `guardian_review` / `codex-auto-review` threads and optional subagents without touching `config.toml`. |
 | **Lock-Triggered Zero Desk Footprint** | Uses native Windows Task Scheduler `SessionStateChangeTrigger`: press `Win + L` when stepping away → daemon starts silently (`pythonw.exe`); unlock when you return → daemon terminates immediately (**0 processes, 0 MB RAM, 0% CPU at desk**). |
 | **Antigravity `Stop` Hook Integration** | Optional ultra-lightweight Hook adapter (`adapters/agy_hook.py`) captures `fullyIdle`, `terminationReason`, and `error` in `< 50 ms` without blocking the agent loop. |
-| **Content-First Mobile Card Layout** | Places the agent's actual message on line 1 so lock-screen and list-view snippets show real progress immediately; moves **Prompt**, **Model**, **Status**, and **`5h` / `Weekly` Quota** neatly to the footer. |
+| **Content-First Mobile Card Layout** | Places the agent's actual message on line 1 so lock-screen and list-view snippets show real progress immediately; moves **Prompt**, **Model**, **Status**, **Turn Duration**, and **`5h` / `Weekly` Quota** neatly to the footer. |
+| **Approval & Prompt Alerts** | Immediately pushes a high-priority `⚠️ 需要人工确认` alert whenever Codex or Antigravity pauses for user approval, `ask_question`, or plan confirmation (`RequestFeedback`). |
 | **Live `5h` & `Weekly` Quota Tracking** | Extracts Codex `5h` + `Weekly` limits at zero cost from `token_count.rate_limits`; reads Antigravity `5h` + `Weekly` quota from local HUD cache (`GravityHUD` / `AntigravityHUD`) with automatic fallback to `ag-pulse`. Adds `⚠️` when remaining quota drops to `≤ 10%`. |
-| **Resilient & Fast on GB-Scale Logs** | Binary `seek` tailing handles `> 1 GB` session logs in milliseconds, dynamically looks back `128 KB` on newly awakened sessions to never miss fast replies, deduplicates via content hash, and persists failed pushes to a local retry queue. |
+| **Anti-Spam Coalescing & Log Rotation** | Coalesces rapid progress bursts within `10s` (configurable) to avoid phone vibration spam, auto-rotates logs >2 MB to keep the latest 1,000 lines, handles `> 1 GB` session logs in milliseconds via binary `seek`, and persists failed pushes to a retry queue. |
 
 ---
 
@@ -57,6 +58,7 @@ All 10/10 benchmark cells passed on remote kernel (0 failures, 29.5s). All 7 fig
 我的输入：Run benchmark notebook and verify plots
 模型：gemini-4-neon-medium
 状态：本轮输出完成
+耗时：29s
 额度：5h 剩余 46%（21:42 重置）｜周剩余 19%（12-08 14:18 重置）
 ```
 
@@ -90,7 +92,13 @@ Compared 23 files with server snapshot: 22 match identically; only src/train.py 
 
 ## Quick Start
 
-### 1. Prerequisites
+### 1. One-Command Interactive Setup (Recommended)
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+```
+The wizard checks Python, saves your ServerChan³ `SendKey`, sends a test notification, lets you pick **Lock-Triggered** (recommended) or **Always-On** mode, and optionally installs the Antigravity `Stop` Hook.
+
+### 2. Manual Setup & Prerequisites
 - **Windows 10 / 11**
 - **Python 3.10+** in `PATH` (including `pythonw.exe` for windowless execution)
 - **ServerChan³** mobile app installed with your `SendKey` (`sctp<uid>t...`)
@@ -158,6 +166,7 @@ Defaults live in `config/settings.json`. To keep personal overrides out of Git, 
 | Key | Default | Description |
 | :--- | :--- | :--- |
 | `push_mode` | `"realtime"` | `realtime` (every progress milestone), `smart` (aggregated progress + instant completion/error), `digest`, or `final_only` |
+| `realtime_coalesce_sec` | `10.0` | Coalescing window (seconds) in `realtime` mode to merge rapid consecutive progress updates (`0` disables coalescing) |
 | `aggregate_interval_sec` | `300` | Aggregation window in seconds for `smart` / `digest` modes |
 | `privacy_mode` | `"full"` | `"full"` sends original text; `"redacted"` strips code blocks, Windows paths, and `/home/...` server paths |
 | `include_codex_subagents` | `false` | Whether to also push messages from Codex subagent threads |

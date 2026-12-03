@@ -55,6 +55,18 @@ def log(msg: str) -> None:
         pass
 
 
+def rotate_text_file(path: Path, *, max_bytes: int = 2 * 1024 * 1024, keep_lines: int = 1000) -> None:
+    """当日志或事件文件超过 max_bytes 时，自动截断保留最新 keep_lines 行，避免长期运行无限膨胀。"""
+    try:
+        if not path.exists() or path.stat().st_size <= max_bytes:
+            return
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        trimmed = lines[-keep_lines:]
+        path.write_text("\n".join(trimmed) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def load_settings() -> dict[str, Any]:
     cfg = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
     if LOCAL_SETTINGS_PATH.exists():
@@ -93,6 +105,8 @@ def _build_desp(
         footer_items.append(f"**模型**：`{ev.model}`")
     if status_label:
         footer_items.append(f"**状态**：{status_label}")
+    if ev.duration_text:
+        footer_items.append(f"**耗时**：{ev.duration_text}")
     if ev.quota_text:
         footer_items.append(f"**额度**：{ev.quota_text}")
     if "fully_idle" in ev.meta:
@@ -209,6 +223,7 @@ class NotifierDaemon:
         self.buffer_first_ts: dict[tuple[str, str], float] = {}
         self.last_scan_ts = 0.0
         self.last_retry_ts = 0.0
+        self.last_rotate_ts = 0.0
         self.daemon_start_ts = time.time()
         self._initial_scan_done = False
         self.agy_quota = AgyQuotaProvider(
@@ -216,6 +231,7 @@ class NotifierDaemon:
             hud_state_paths=settings.get("agy_hud_state_paths"),
         )
         self.latest_codex_quota = ""
+        self.verified_projects: dict[str, str] = {}
 
     def _discover_active_files(self) -> None:
         now = time.time()
@@ -389,8 +405,8 @@ class NotifierDaemon:
 
         key = (ev.agent, ev.session_id)
 
-        # 关键终态/异常事件：立即推送（正文置顶，模型与用户输入放尾部）
-        if ev.event_type in ("task_complete", "final_answer", "error"):
+        # 关键终态/异常/人工确认事件：0 秒立即推送（正文置顶，模型/耗时/额度/输入放尾部）
+        if ev.event_type in ("task_complete", "final_answer", "error", "need_approval"):
             self._enrich_quota(ev)
             buffered = self.progress_buffer.pop(key, [])
             self.buffer_first_ts.pop(key, None)
@@ -398,8 +414,10 @@ class NotifierDaemon:
                 "task_complete": "任务完成",
                 "final_answer": "本轮输出完成",
                 "error": "执行异常",
+                "need_approval": "需要人工确认",
             }
             label = label_map.get(ev.event_type, ev.event_type)
+            title_prefix = "⚠️ " if ev.event_type in ("error", "need_approval") else ""
             extra = f"本轮此前共有 {len(buffered)} 条阶段进展已合并。" if buffered else ""
             desp = _build_desp(
                 ev.text,
@@ -409,7 +427,7 @@ class NotifierDaemon:
                 max_chars=max_chars,
             )
             self._dispatch_push(
-                title=f"[{ev.agent}] {label} | {ev.project}",
+                title=f"[{ev.agent}] {title_prefix}{label} | {ev.project}",
                 desp=desp,
                 short=_clean_preview(ev.text),
                 tags=f"{ev.agent}|{label}|{ev.project}",
@@ -420,7 +438,8 @@ class NotifierDaemon:
         if ev.event_type == "progress":
             if mode == "final_only":
                 return
-            if mode == "realtime":
+            coalesce_sec = float(self.settings.get("realtime_coalesce_sec", 10.0))
+            if mode == "realtime" and coalesce_sec <= 0:
                 self._enrich_quota(ev)
                 desp = _build_desp(
                     ev.text,
@@ -435,7 +454,7 @@ class NotifierDaemon:
                     tags=f"{ev.agent}|进展|{ev.project}",
                 )
             else:
-                # smart / digest：进入聚合缓冲
+                # realtime(带防刷屏短合并) / smart / digest：进入缓冲，由主循环按各自间隔刷出
                 if key not in self.buffer_first_ts:
                     self.buffer_first_ts[key] = time.time()
                 self.progress_buffer[key].append(ev)
@@ -452,8 +471,14 @@ class NotifierDaemon:
             if p.get("hookEventName") != "Stop":
                 continue
             conv_id = str(p.get("conversationId") or "unknown")
-            cwd = str(p.get("cwd") or "")
-            project = Path(cwd).name if cwd else f"AGY-{conv_id[:8]}"
+            ws_paths = p.get("workspacePaths") if isinstance(p.get("workspacePaths"), list) else []
+            cwd = str(p.get("cwd") or (ws_paths[0] if ws_paths else "") or "")
+            project = Path(cwd.rstrip("\\/")).name if cwd else f"AGY-{conv_id[:8]}"
+            if project and not project.startswith("AGY-"):
+                self.verified_projects[conv_id] = project
+                for _, st in self.agy_tailers.values():
+                    if st.session_id == conv_id:
+                        st.set_verified_project(project)
             reason = str(p.get("terminationReason") or "")
             err = str(p.get("error") or "")
             fully_idle = bool(p.get("fullyIdle", True))
@@ -479,17 +504,31 @@ class NotifierDaemon:
                 )
             )
 
+    def _maybe_rotate_logs(self) -> None:
+        now = time.time()
+        if now - self.last_rotate_ts < 3600.0:
+            return
+        self.last_rotate_ts = now
+        rotate_text_file(LOG_PATH, max_bytes=2 * 1024 * 1024, keep_lines=1000)
+        rotate_text_file(HOOK_EVENTS_PATH, max_bytes=2 * 1024 * 1024, keep_lines=1000)
+
     def run_forever(self) -> None:
+        self._maybe_rotate_logs()
+        mode = str(self.settings.get("push_mode", "realtime"))
+        coalesce_sec = float(self.settings.get("realtime_coalesce_sec", 10.0))
+        agg_sec = float(self.settings.get("aggregate_interval_sec", 300))
+        flush_sec = coalesce_sec if mode == "realtime" else agg_sec
+        flush_label = "实时进展" if mode == "realtime" else "定时汇总"
         log(
-            f"AgentNotifier 启动 | mode={self.settings.get('push_mode')} | "
-            f"interval={self.settings.get('aggregate_interval_sec')}s | dry_run={self.dry_run}"
+            f"AgentNotifier 启动 | mode={mode} | flush={flush_sec}s | "
+            f"discovery={self.settings.get('discovery_interval_sec', 20.0)}s | dry_run={self.dry_run}"
         )
         include_sub = bool(self.settings.get("include_codex_subagents", False))
         privacy = str(self.settings.get("privacy_mode", "full"))
-        agg_sec = float(self.settings.get("aggregate_interval_sec", 300))
         poll_sec = float(self.settings.get("poll_interval_sec", 2.0))
 
         while True:
+            self._maybe_rotate_logs()
             self._discover_active_files()
             self._poll_hooks()
 
@@ -502,6 +541,8 @@ class NotifierDaemon:
                         self._handle_event(ev)
 
             for tailer, state in list(self.agy_tailers.values()):
+                if state.session_id in self.verified_projects and not state.project_verified:
+                    state.set_verified_project(self.verified_projects[state.session_id])
                 for line in tailer.read_new_lines():
                     ev = state.parse_line(line, privacy_mode=privacy)
                     if ev:
@@ -509,8 +550,8 @@ class NotifierDaemon:
 
             now = time.time()
             for key, first_ts in list(self.buffer_first_ts.items()):
-                if now - first_ts >= agg_sec:
-                    self._flush_progress_for(key, reason="定时汇总")
+                if now - first_ts >= flush_sec:
+                    self._flush_progress_for(key, reason=flush_label)
 
             self._process_retry_queue()
             time.sleep(poll_sec)

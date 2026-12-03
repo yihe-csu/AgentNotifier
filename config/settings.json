@@ -1,5 +1,6 @@
 {
   "push_mode": "realtime",
+  "realtime_coalesce_sec": 10.0,
   "aggregate_interval_sec": 300,
   "immediate_events": [
     "task_complete",
